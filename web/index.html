@@ -503,13 +503,15 @@
       const toastEl = document.getElementById("toast");
 
       let worker = null;
+      let activeRender = null;
       let currentBlobUrl = null;
-      let lastMinimalEvents = null; // set by worker done message (from Python pipeline)
+      let lastResult = null;
 
       function show(el) { el.classList.add("visible"); }
       function hide(el) { el.classList.remove("visible"); }
 
       function showError(msg) {
+        activeRender = null;
         errorText.textContent = msg;
         show(errorEl);
         hide(statusEl);
@@ -670,13 +672,23 @@
         return worker;
       }
 
-    // ---- Submit JSONL (shared by upload and compose) ----
-      function submitJsonl(jsonl, filename) {
-        lastMinimalEvents = null;
+    // ---- Only the latest submission owns the worker and result ----
+      function invalidInput(message) {
+        // Leave an existing download or a valid render in progress alone.
+        if (activeRender) showToast(message, 3000);
+        else showError(message);
+      }
+
+      function beginRender(filename, message) {
+        // Cancel a busy runtime before it can overwrite the new job's state.
+        // An idle worker can keep its loaded Python runtime.
+        if (activeRender?.running) discardWorker();
+        activeRender = { filename, options: getOptions(), running: false };
+        lastResult = null;
         hide(errorEl);
         hide(resultEl);
         show(statusEl);
-        statusMsg.textContent = "Reading file...";
+        statusMsg.textContent = message;
         progressFill.style.width = "0%";
 
         if (currentBlobUrl) {
@@ -684,28 +696,36 @@
           currentBlobUrl = null;
         }
 
-        getWorker().postMessage({
-          type: "render",
-          jsonl: jsonl,
-          options: getOptions(),
-        });
+        return activeRender;
+      }
 
-        downloadBtn.download = filename;
+      function dispatchRender(payload) {
+        activeRender.running = true;
+        try {
+          getWorker().postMessage({ ...payload, options: activeRender.options });
+        } catch (err) {
+          if (worker) discardWorker();
+          showError("Worker error: " + err.message);
+        }
       }
 
     // ---- File upload ----
       function handleFile(file) {
         if (!file) return;
-        const ext = file.name.split(".").pop().toLowerCase();
-        if (ext !== "jsonl" && ext !== "json") {
-          showError("Please drop a .jsonl or .json session file.");
+        const filename = file.name.replace(/\.jsonl?$/i, ".gif");
+        if (filename === file.name) {
+          invalidInput("Please drop a .jsonl or .json session file.");
           return;
         }
 
+        const request = beginRender(filename, "Reading file...");
         const reader = new FileReader();
         reader.onload = () => {
-          const baseName = file.name.replace(/\.(jsonl|json)$/, "");
-          submitJsonl(reader.result, baseName + ".gif");
+          if (request !== activeRender) return;
+          dispatchRender({ type: "render", jsonl: reader.result });
+        };
+        reader.onerror = () => {
+          if (request === activeRender) showError("Could not read the session file.");
         };
         reader.readAsText(file);
       }
@@ -764,7 +784,7 @@
           messages.push({ role, text });
         }
         if (messages.length === 0) {
-          showError("Please enter at least one message.");
+          invalidInput("Please enter at least one message.");
           return;
         }
 
@@ -782,46 +802,27 @@
           });
         });
 
-        submitJsonl(lines.join("\n"), "composed.gif");
+        beginRender("composed.gif", "Preparing messages...");
+        dispatchRender({ type: "render", jsonl: lines.join("\n") });
       });
-
-    // ---- Submit share events (from share URL) ----
-      function submitShareEvents(events, options) {
-        lastMinimalEvents = null;
-        hide(errorEl);
-        hide(resultEl);
-        show(statusEl);
-        statusMsg.textContent = "Loading shared session...";
-        progressFill.style.width = "0%";
-
-        if (currentBlobUrl) {
-          URL.revokeObjectURL(currentBlobUrl);
-          currentBlobUrl = null;
-        }
-
-        getWorker().postMessage({
-          type: "render_share",
-          events: events,
-          options: options,
-        });
-
-        downloadBtn.download = "shared-session.gif";
-      }
 
     // ---- Share button ----
       shareBtn.addEventListener("click", async () => {
+        const result = lastResult;
+        if (!result) return;
         try {
-          if (!lastMinimalEvents) return;
-          const url = await encodeShareFragment(lastMinimalEvents, getOptions());
+          const url = await encodeShareFragment(result.events, result.options);
+          if (result !== lastResult) return;
           if (url) {
             await navigator.clipboard.writeText(url);
+            if (result !== lastResult) return;
             window.location.hash = url.split("#")[1];
             showToast("Copied share URL to clipboard!");
           } else {
             showToast("Session too large for URL sharing", 3000);
           }
         } catch (err) {
-          showToast("Failed to create share URL: " + err.message, 3000);
+          if (result === lastResult) showToast("Failed to create share URL: " + err.message, 3000);
         }
       });
 
@@ -844,7 +845,9 @@
           case "done": {
             hide(statusEl);
             show(resultEl);
-            if (minimalEvents) lastMinimalEvents = minimalEvents;
+            downloadBtn.download = activeRender.filename;
+            if (minimalEvents) lastResult = { events: minimalEvents, options: activeRender.options };
+            activeRender = null;
             const blob = new Blob([gif], { type: "image/gif" });
             currentBlobUrl = URL.createObjectURL(blob);
             resultImg.src = currentBlobUrl;
@@ -910,21 +913,26 @@
       })();
 
     // ---- Share URL auto-render ----
-      (function checkShareUrl() {
-        const hash = window.location.hash;
-        if (!hash || !hash.startsWith("#v1,")) return;
-
-        decodeShareFragment(hash.slice(1)).then(({ events, options }) => {
+      async function loadSharedSession(fragment) {
+        const request = beginRender("shared-session.gif", "Loading shared session...");
+        try {
+          const { events, options } = await decodeShareFragment(fragment);
+          if (request !== activeRender) return;
           if (options.chrome) document.getElementById("opt-chrome").value = options.chrome;
           if (options.speed) document.getElementById("opt-speed").value = options.speed;
           if (options.color_scheme) document.getElementById("opt-scheme").value = options.color_scheme;
           if (options.loop !== undefined) document.getElementById("opt-loop").value = String(options.loop);
 
-          submitShareEvents(events, options);
-        }).catch(err => {
-          showError("Failed to load shared session: " + err.message);
-        });
-      })();
+          request.options = options;
+          dispatchRender({ type: "render_share", events });
+        } catch (err) {
+          if (request === activeRender) showError("Failed to load shared session: " + err.message);
+        }
+      }
+
+      if (window.location.hash.startsWith("#v1,")) {
+        loadSharedSession(window.location.hash.slice(1));
+      }
     </script>
   </body>
 </html>

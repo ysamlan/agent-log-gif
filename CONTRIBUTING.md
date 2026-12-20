@@ -103,6 +103,15 @@ The `agent_log_gif.zip` bundle is built from `src/agent_log_gif/` excluding CLI-
 3. **pipeline.py** — reimplements `_session_to_media()` for Pyodide (stubs click, uses `parallel=1`, smaller defaults: 72x16 terminal, 10 max turns)
 4. **gifsicle-worker.js** (GPL boundary) — dedicated Web Worker that loads gifsicle.wasm in a separate execution context and optimizes the GIF (~37-50% additional size reduction). Communicates solely via serialized `ArrayBuffer` messages, mirroring the CLI's `subprocess.run()` separation.
 
+The latest valid submission wins across uploads, Compose and shared links. The page
+tracks the request from the start of file reading or link decoding and ignores
+late completions. Submitting while a render is running terminates its worker
+and starts a fresh runtime, so two jobs never share Python globals, output
+paths or optimizer callbacks. Completed renders leave the worker warm. The
+download name and share options come from the render that produced the GIF.
+An unsupported file extension or empty Compose form leaves an in-progress
+render or completed download intact.
+
 The worker shares one startup promise until Python, Pillow and the rendering
 pipeline are ready. A failed startup discards the worker. Submitting again starts
 fresh without reloading the page. Ordinary render errors keep the runtime warm.

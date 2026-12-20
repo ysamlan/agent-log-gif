@@ -190,6 +190,100 @@ class TestErrors:
         expect(page.locator("#error-text")).to_contain_text(".jsonl or .json")
 
 
+class TestOverlappingRenders:
+    @pytest.fixture(autouse=True)
+    def controlled_worker(self, page: Page):
+        """Hold worker replies so the tests choose the order without sleeps."""
+        page.evaluate(
+            """() => {
+              window.jobs = [];
+              window.Worker = class {
+                postMessage({jsonl, events}) {
+                  const text = events ? events[0][1] : JSON.parse(jsonl.split("\\n")[0]).message.content;
+                  jobs.push({
+                    text, worker: this,
+                    finish: () => this.onmessage?.({data: {
+                      type: "done", gif: new TextEncoder().encode(text),
+                      minimalEvents: [["u", text]], rawSize: 10, optimizedSize: 10,
+                    }}),
+                  });
+                }
+                terminate() { this.stopped = true; }
+              };
+            }"""
+        )
+
+    def test_double_generate_ignores_old_reply(self, page: Page):
+        message = page.locator(".compose-row textarea").first
+        generate = page.locator("#compose-generate")
+        message.fill("first")
+        generate.click()
+        message.fill("second")
+        generate.click()
+        page.evaluate("jobs[0].finish()")
+        expect(page.locator("#result")).to_be_hidden()
+        expect(page.locator("#status")).to_be_visible()
+        page.evaluate("jobs[1].finish()")
+        self.assert_download(page, "second")
+        assert page.evaluate("jobs[0].worker.stopped")
+
+        # A completed worker should still be reusable.
+        generate.click()
+        assert page.evaluate("jobs[2].worker === jobs[1].worker")
+
+    def test_late_file_read_cannot_replace_compose(self, page: Page):
+        page.evaluate(
+            """() => {
+              window.FileReader = class {
+                readAsText() {
+                  this.result = JSON.stringify({message: {content: "upload"}});
+                  window.finishRead = () => this.onload();
+                }
+              };
+            }"""
+        )
+        page.locator("#file-input").set_input_files(SAMPLE_SESSION)
+        page.locator(".compose-row textarea").first.fill("newer")
+        page.locator("#compose-generate").click()
+        page.evaluate("finishRead()")
+        assert page.evaluate("jobs.map(j => j.text)") == ["newer"]
+        page.evaluate("jobs[0].finish()")
+        self.assert_download(page, "newer")
+
+    def test_late_share_decode_cannot_change_compose_options(self, page: Page):
+        page.locator(".compose-row textarea").first.fill("newer")
+        page.evaluate(
+            """async () => {
+              const url = await encodeShareFragment([["u", "older"]], {speed: 4});
+              const loading = loadSharedSession(url.split("#")[1]);
+              document.querySelector("#compose-generate").click();
+              await loading;
+            }"""
+        )
+        expect(page.locator("#opt-speed")).to_have_value("1")
+        assert page.evaluate("jobs.map(j => j.text)") == ["newer"]
+        page.evaluate("jobs[0].finish()")
+        self.assert_download(page, "newer")
+
+    def test_invalid_upload_keeps_pending_and_completed_render(self, page: Page):
+        page.locator(".compose-row textarea").first.fill("finished")
+        page.locator("#compose-generate").click()
+        page.evaluate("handleFile(new File(['oops'], 'wrong.txt'))")
+        expect(page.locator("#status")).to_be_visible()
+        expect(page.locator("#toast")).to_contain_text(".jsonl or .json")
+        page.evaluate("jobs[0].finish()")
+        page.evaluate("handleFile(new File(['oops'], 'wrong.txt'))")
+        expect(page.locator("#error")).to_be_visible()
+        self.assert_download(page, "finished")
+
+    @staticmethod
+    def assert_download(page: Page, expected: str):
+        link = page.locator("#download-btn")
+        expect(link).to_be_visible()
+        expect(link).to_have_attribute("download", "composed.gif")
+        assert link.evaluate("async a => (await fetch(a.href)).text()") == expected
+
+
 # ---------------------------------------------------------------------------
 # Full pipeline e2e (slow — loads Pyodide)
 # ---------------------------------------------------------------------------
@@ -274,6 +368,29 @@ class TestGifGeneration:
     frames, and run gifsicle.wasm. Use ``pytest -m slow`` to run only these,
     or ``pytest -m 'not slow'`` to skip them.
     """
+
+    def test_compose_supersedes_upload_during_startup(self, page: Page):
+        page.locator(".compose-row textarea").first.fill("Latest request")
+        page.locator(".options summary").click()
+        speed = page.locator("#opt-speed")
+        speed.select_option("2")
+        with page.expect_worker():
+            page.locator("#file-input").set_input_files(SAMPLE_SESSION)
+        page.locator("#compose-generate").click()
+        speed.select_option("4")
+        _wait_for_render(page)
+        expect(page.locator("#download-btn")).to_have_attribute(
+            "download", "composed.gif"
+        )
+        expect(page.locator("#result-meta")).to_contain_text("gifsicle savings")
+
+        # The share link must describe the finished GIF, even after editing options.
+        page.evaluate("navigator.clipboard.writeText = async () => {}")
+        page.locator("#share-btn").click()
+        page.wait_for_function("location.hash.startsWith('#v1,')")
+        share = page.evaluate("decodeShareFragment(location.hash.slice(1))")
+        assert share["events"][0] == ["u", "Latest request"]
+        assert share["options"]["speed"] == 2
 
     @pytest.mark.parametrize("asset", ["agent_log_gif.zip", "pipeline.py"])
     def test_retry_after_startup_failure(self, page: Page, asset):
