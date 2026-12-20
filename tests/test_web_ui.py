@@ -210,6 +210,8 @@ def _wait_for_render(page: Page):
     if error_el.is_visible():
         error_text = page.locator("#error-text").text_content()
         pytest.fail(f"Render failed with JS error: {error_text}")
+    # A blob URL alone doesn't prove the browser can decode the worker output.
+    page.locator("#result-img").evaluate("img => img.decode()")
 
 
 @pytest.mark.slow

@@ -651,6 +651,15 @@
         });
       });
 
+      function getWorker() {
+        if (!worker) {
+          worker = new Worker("worker.js", { type: "module" });
+          worker.onmessage = handleWorkerMessage;
+          worker.onerror = (e) => showError("Worker error: " + e.message);
+        }
+        return worker;
+      }
+
     // ---- Submit JSONL (shared by upload and compose) ----
       function submitJsonl(jsonl, filename) {
         lastMinimalEvents = null;
@@ -665,12 +674,7 @@
           currentBlobUrl = null;
         }
 
-        if (!worker) {
-          worker = new Worker("worker.js");
-          worker.onmessage = handleWorkerMessage;
-          worker.onerror = (e) => showError("Worker error: " + e.message);
-        }
-        worker.postMessage({
+        getWorker().postMessage({
           type: "render",
           jsonl: jsonl,
           options: getOptions(),
@@ -785,12 +789,7 @@
           currentBlobUrl = null;
         }
 
-        if (!worker) {
-          worker = new Worker("worker.js");
-          worker.onmessage = handleWorkerMessage;
-          worker.onerror = (e) => showError("Worker error: " + e.message);
-        }
-        worker.postMessage({
+        getWorker().postMessage({
           type: "render_share",
           events: events,
           options: options,

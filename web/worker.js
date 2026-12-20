@@ -15,7 +15,7 @@
  */
 
 // Pyodide CDN
-const PYODIDE_CDN = "https://cdn.jsdelivr.net/pyodide/v0.27.5/full/";
+const PYODIDE_CDN = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 
 let pyodide = null;
 let gifsicleWorker = null;
@@ -36,7 +36,7 @@ function progress(current, total) {
 // ---------------------------------------------------------------------------
 async function initPyodide() {
   status("Loading Python runtime...");
-  importScripts(PYODIDE_CDN + "pyodide.js");
+  const { loadPyodide } = await import(PYODIDE_CDN + "pyodide.mjs");
   pyodide = await loadPyodide({ indexURL: PYODIDE_CDN });
 
   status("Loading Pillow...");
