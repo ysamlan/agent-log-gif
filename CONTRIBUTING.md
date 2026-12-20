@@ -103,6 +103,10 @@ The `agent_log_gif.zip` bundle is built from `src/agent_log_gif/` excluding CLI-
 3. **pipeline.py** — reimplements `_session_to_media()` for Pyodide (stubs click, uses `parallel=1`, smaller defaults: 72x16 terminal, 10 max turns)
 4. **gifsicle-worker.js** (GPL boundary) — dedicated Web Worker that loads gifsicle.wasm in a separate execution context and optimizes the GIF (~37-50% additional size reduction). Communicates solely via serialized `ArrayBuffer` messages, mirroring the CLI's `subprocess.run()` separation.
 
+The worker shares one startup promise until Python, Pillow and the rendering
+pipeline are ready. A failed startup discards the worker. Submitting again starts
+fresh without reloading the page. Ordinary render errors keep the runtime warm.
+
 ### Rebuilding the web bundle
 
 ```bash

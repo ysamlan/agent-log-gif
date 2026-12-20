@@ -221,6 +221,20 @@ class TestGifGeneration:
     or ``pytest -m 'not slow'`` to skip them.
     """
 
+    @pytest.mark.parametrize("asset", ["agent_log_gif.zip", "pipeline.py"])
+    def test_retry_after_startup_failure(self, page: Page, asset):
+        page.context.route(
+            f"**/{asset}", lambda route: route.fulfill(status=503), times=1
+        )
+        generate = page.locator("#compose-generate")
+        generate.click()
+        expect(page.locator("#error")).to_be_visible(timeout=60_000)
+        expect(page.locator("#error-text")).to_contain_text(f"{asset} (HTTP 503)")
+
+        generate.click()
+        _wait_for_render(page)
+        expect(page.locator("#result-img")).to_be_visible()
+
     def test_upload_generates_gif(self, page: Page):
         jsonl_content = SAMPLE_SESSION.read_text()
 
