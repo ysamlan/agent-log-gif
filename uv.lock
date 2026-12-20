@@ -36,7 +36,7 @@ dev = [
 requires-dist = [
     { name = "click" },
     { name = "click-default-group" },
-    { name = "gifsicle-bin", specifier = ">=1.96.4" },
+    { name = "gifsicle-bin", specifier = ">=1.100.0" },
     { name = "httpx" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pyzstd", specifier = ">=0.19.1" },
@@ -192,17 +192,17 @@ wheels = [
 
 [[package]]
 name = "gifsicle-bin"
-version = "1.96.4"
+version = "1.100.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/76/c3/8a0c9785807d17881dd009c7cfca663c43083ae3977c76f6e6cf5ede1bbf/gifsicle_bin-1.96.4.tar.gz", hash = "sha256:0d08c00f887129efc93de83a8c9a20c346ed48dcf0aae1987aa19427e21eae8c", size = 491621, upload-time = "2026-03-24T00:51:02.132Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/40/e3/bedb8699653dd54ca260045dec1ddb80b1c862b3aada68c43e85a71b3b5a/gifsicle_bin-1.100.0.tar.gz", hash = "sha256:5a28000eee5b6c9eeb83273f7d7c511c242d152e9b6e37f88f76f8165848dd9f", size = 566440, upload-time = "2026-12-20T20:45:57.522Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fa/60/53fcfeb1bb60783c82e140db5fcaa11502eb45ba8c3e05ce629406556e96/gifsicle_bin-1.96.4-py3-none-macosx_10_9_universal2.whl", hash = "sha256:d40c5c92bc6559af4056a37b1c7912f3960fe1da9c5063f1fe6daf907c935db5", size = 230844, upload-time = "2026-03-24T00:50:53.094Z" },
-    { url = "https://files.pythonhosted.org/packages/df/a7/6eff0b7dd839aebd1e30ce7ab291d60c82e160c02d7725ce2745201b476e/gifsicle_bin-1.96.4-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:2aa25e1af983d6b55ac6827af6a350aa05659b83e3179473b8a34f50e6f52bea", size = 133807, upload-time = "2026-03-24T00:50:54.637Z" },
-    { url = "https://files.pythonhosted.org/packages/f6/d7/6be0647f1e4027b1e886883915cdaea3021e8a23baa3315943b132ad80df/gifsicle_bin-1.96.4-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:7393739383bfc73d62dbef559c0689afbd6b6a2bdf550c1323eaa9a892e3284a", size = 136883, upload-time = "2026-03-24T00:50:56.127Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/f8/b14d191a3f4833fcee2e9ec5c886e969a34f4928b92b73f9953138ab279b/gifsicle_bin-1.96.4-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:8e37d5efb039f1e2e5fa3a96e444fe79d7c05afcd747dd440879abd350dd5028", size = 138230, upload-time = "2026-03-24T00:50:57.2Z" },
-    { url = "https://files.pythonhosted.org/packages/6c/86/99f8649edacffa2fcd571f50b5c42f234817b6357fb599a88ee0e8efb626/gifsicle_bin-1.96.4-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:e3f1018730b7249339f575295dcd11926e184b8e16572e8ade45a76a985c5154", size = 140366, upload-time = "2026-03-24T00:50:58.438Z" },
-    { url = "https://files.pythonhosted.org/packages/7c/ca/d9b8bac10c623baa2de0f8d7d22a210a8bea705b085bdd07ab016ce4300e/gifsicle_bin-1.96.4-py3-none-win_amd64.whl", hash = "sha256:f37cb6ab46981ef8fcdf2bdff7ccc6d911954edcb830b47a40624f7c6d9b5940", size = 117547, upload-time = "2026-03-24T00:50:59.794Z" },
-    { url = "https://files.pythonhosted.org/packages/1a/60/0e427aade992b67cac181c0793e8cdf31847f630fc2325eb78ecd52a37cb/gifsicle_bin-1.96.4-py3-none-win_arm64.whl", hash = "sha256:42e2841ea8a7f39c7de813f75d9be1735efd4596d64e33bc5d4023b4a0e2375a", size = 104660, upload-time = "2026-03-24T00:51:01.053Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/1e/c18879c0b26c5e6a79e2cd56b83b2296eb750758619f829584490ad85d43/gifsicle_bin-1.100.0-py3-none-macosx_10_9_universal2.whl", hash = "sha256:e668345f4e5f9e0d43562d603fce204cb9966f78c69d07586bf7188d26dea509", size = 247138, upload-time = "2026-12-20T20:45:49.327Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/5d/6e60fec6de5515e20d55680e0edd52c13be090d2953e5a81d6ba040f54aa/gifsicle_bin-1.100.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d2186488ea92dddea91f23216be0c2e082044f61fb9426880e506ba1145de023", size = 143789, upload-time = "2026-12-20T20:45:50.569Z" },
+    { url = "https://files.pythonhosted.org/packages/94/41/2bbd06e53595e09a69bea28bc2efe2b4c7771dedcc06fb3d2dbd50e07e8c/gifsicle_bin-1.100.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:bb94985a0ab29a7330b6e81f6e0d92164f4e49874b23d0afd72a6807e8cace9a", size = 146354, upload-time = "2026-12-20T20:45:51.616Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/f9/2d0c56ffa994477c94b48cc5829e6101ea8f5bb018f8edab10b26f982615/gifsicle_bin-1.100.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:a7daac5c34409a509c08b2f7c5bf4b47ca61162752a0328845b394fc3a501b96", size = 147608, upload-time = "2026-12-20T20:45:53.125Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/ff/949963fe05920f1411114414758d7b2cb7f57a2eb063409f580ab667e9d0/gifsicle_bin-1.100.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:08201e72868b8d8aff639609b9a31234bbf93297caccf729793792c2155b167a", size = 151159, upload-time = "2026-12-20T20:45:54.213Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/ed/3bb50aa13fdcb858c3e0df5bea1f8672542ded0bbf70a9c45998cdd94845/gifsicle_bin-1.100.0-py3-none-win_amd64.whl", hash = "sha256:06e8363bbb62b212110b179e7f5059b8b18454a124743675f035b42e11aefd7b", size = 121549, upload-time = "2026-12-20T20:45:55.389Z" },
+    { url = "https://files.pythonhosted.org/packages/01/dd/3ae87264703311032770dbb4837bcdafb7200bbf81863383f9f13696a778/gifsicle_bin-1.100.0-py3-none-win_arm64.whl", hash = "sha256:3495a10b279f56f4544f49ad295744b0db64bc6f1cdc086efa48dd509ed60e70", size = 110110, upload-time = "2026-12-20T20:45:56.398Z" },
 ]
 
 [[package]]
