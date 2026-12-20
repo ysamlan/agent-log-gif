@@ -651,11 +651,21 @@
         });
       });
 
+      function discardWorker() {
+        worker.onmessage = null;
+        worker.onerror = null;
+        worker.terminate();
+        worker = null;
+      }
+
       function getWorker() {
         if (!worker) {
           worker = new Worker("worker.js", { type: "module" });
           worker.onmessage = handleWorkerMessage;
-          worker.onerror = (e) => showError("Worker error: " + e.message);
+          worker.onerror = (e) => {
+            discardWorker();
+            showError("Worker error: " + e.message);
+          };
         }
         return worker;
       }
@@ -850,6 +860,7 @@
           }
 
           case "error":
+            if (e.data.restart) discardWorker();
             showError(message);
             break;
         }
