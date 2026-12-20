@@ -72,13 +72,9 @@ async function initPyodide() {
 // ---------------------------------------------------------------------------
 // gifsicle optimization via dedicated sub-worker (GPL boundary)
 // ---------------------------------------------------------------------------
-function initGifsicleWorker() {
-  if (gifsicleWorker) return;
-  gifsicleWorker = new Worker("gifsicle-worker.js");
-}
-
 function optimizeWithGifsicle(gifBuffer, args) {
   return new Promise((resolve, reject) => {
+    gifsicleWorker ??= new Worker("gifsicle-worker.js");
     gifsicleWorker.onmessage = (e) => {
       if (e.data.type === "done") {
         resolve(e.data);
@@ -86,7 +82,10 @@ function optimizeWithGifsicle(gifBuffer, args) {
         reject(new Error(e.data.message));
       }
     };
-    gifsicleWorker.onerror = (e) => reject(new Error(e.message));
+    gifsicleWorker.onerror = (e) => {
+      e.preventDefault();
+      reject(new Error(e.message));
+    };
     gifsicleWorker.postMessage(
       { type: "optimize", gif: gifBuffer, args },
       [gifBuffer]
@@ -112,23 +111,31 @@ async function optimizeAndPost(rawGif, frameCount, minimalEvents) {
   const rawSize = rawGif.byteLength;
 
   status("Optimizing with gifsicle...");
-  const args = gifsicleArgs(rawSize);
-  const rawBuf = rawGif.buffer.slice(
-    rawGif.byteOffset,
-    rawGif.byteOffset + rawGif.byteLength
-  );
-  const optimized = await optimizeWithGifsicle(rawBuf, args);
+  // Transfer a copy so even a worker that fails to load leaves us the GIF.
+  let gif;
+  let optimizationFailed = false;
+  try {
+    const result = await optimizeWithGifsicle(rawGif.slice().buffer, gifsicleArgs(rawSize));
+    gif = result.gif;
+  } catch (error) {
+    console.warn("GIF optimization failed", error);
+    gifsicleWorker?.terminate();
+    gifsicleWorker = null;
+    optimizationFailed = true;
+    gif = rawGif.slice().buffer;
+  }
 
   postMessage(
     {
       type: "done",
-      gif: optimized.gif,
+      gif,
       rawSize,
-      optimizedSize: optimized.outputSize,
+      optimizedSize: gif.byteLength,
+      optimizationFailed,
       frames: frameCount,
       minimalEvents: minimalEvents || null,
     },
-    [optimized.gif]
+    [gif]
   );
 }
 
@@ -182,7 +189,6 @@ onmessage = async (e) => {
   if (type !== "render" && type !== "render_share") return;
   let pyodide;
   try {
-    initGifsicleWorker();
     startup ??= initPyodide();
     pyodide = await startup;
   } catch (error) {
