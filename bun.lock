@@ -4,11 +4,11 @@
   "workspaces": {
     "": {
       "dependencies": {
-        "gifsicle-wasm": "^1.96.4",
+        "gifsicle-wasm": "^1.100.0",
       },
     },
   },
   "packages": {
-    "gifsicle-wasm": ["gifsicle-wasm@1.96.4", "", {}, "sha512-wbuyL1JPFjGZfnFX833us8T4TCPONWi/38Mates0C5QvCu4bRVm0o/WCDq4K5UY8EVNcdztNYYd1sySYUpI4Wg=="],
+    "gifsicle-wasm": ["gifsicle-wasm@1.100.0", "", {}, "sha512-Ox+8RRFj1zAzwBGA4CgA3axpEihV4Ac8FsaG2H2WEzXxsRgyX7tiH7cSDiBJndNoa4G96jm7sfsM2MpS14giDw=="],
   }
 }

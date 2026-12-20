@@ -144,10 +144,7 @@ The compiled artifacts are checked into `web/lib/gifsicle/` (~310 KB total) so l
 
 To update (e.g., after a new gifsicle-bin release):
 
-1. **Bump the version** in `pyproject.toml`:
-   ```
-   "gifsicle-bin>=1.96.3",  # ← update to the new version
-   ```
+1. **Update the native dependency** in `pyproject.toml` (for example, `gifsicle-bin>=1.100.0`) and run `uv lock --upgrade-package gifsicle-bin`.
 
 2. **Bump `gifsicle-wasm`** in `package.json` to the same version, then:
    ```bash
@@ -156,9 +153,9 @@ To update (e.g., after a new gifsicle-bin release):
 
 3. **Test** — run `just serve`, drop a file, verify the GIF output and gifsicle savings percentage look reasonable.
 
-4. **Commit** the updated `gifsicle.js` and `gifsicle.wasm`.
+4. **Commit** both manifests, `uv.lock`, `bun.lock`, and the updated `gifsicle.js` and `gifsicle.wasm`.
 
-The Pages deployment workflow also fetches from npm during CI, so the deployed site always matches the version pinned in `pyproject.toml`.
+The Pages deployment installs the npm dependency with Bun and copies its assets into the site. Check that the installed files match the checked-in copies before merging.
 
 ### Bundled assets
 
