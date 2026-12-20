@@ -107,6 +107,11 @@ The worker shares one startup promise until Python, Pillow and the rendering
 pipeline are ready. A failed startup discards the worker. Submitting again starts
 fresh without reloading the page. Ordinary render errors keep the runtime warm.
 
+The rendering worker keeps the original GIF while gifsicle works on a copy.
+It uses smaller output only after a successful exit, a GIF header and trailer
+check, and a preview decode. If optimization fails, the original stays available
+for download and the next render retries with a new optimizer worker.
+
 ### Rebuilding the web bundle
 
 ```bash

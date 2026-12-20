@@ -214,6 +214,60 @@ def _wait_for_render(page: Page):
     page.locator("#result-img").evaluate("img => img.decode()")
 
 
+@pytest.mark.parametrize(
+    "exit_code,output,expected",
+    [
+        (1, "valid", "error"),
+        (0, "truncated", "error"),
+        (0, "corrupt", "error"),
+        (0, "empty", "error"),
+        (0, "larger", "original"),
+        (0, "valid", "optimized"),
+    ],
+)
+def test_optimizer_output_checks(page: Page, exit_code, output, expected):
+    """Exercise the worker with deterministic CLI results, including a partial file."""
+    script = """
+        self.createGifsicle = async () => ({
+          FS: {
+            writeFile() {},
+            readFile() {
+              const gif = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="),
+                                          c => c.charCodeAt(0));
+              switch (OUTPUT) {
+                case "empty": return new Uint8Array();
+                case "truncated": return gif.slice(0, -1);
+                case "corrupt": return new TextEncoder().encode("GIF89a;");
+                case "larger": return new Uint8Array(200);
+                default: return gif;
+              }
+            },
+          },
+          _malloc() {}, _free() {}, stringToNewUTF8() {}, setValue() {},
+          _run_gifsicle() { return EXIT_CODE; },
+        });
+    """.replace("OUTPUT", repr(output)).replace("EXIT_CODE", str(exit_code))
+    page.context.route(
+        "**/lib/gifsicle/gifsicle.js",
+        lambda route: route.fulfill(body=script, content_type="text/javascript"),
+    )
+    result = page.evaluate(
+        """() => new Promise((resolve, reject) => {
+          const worker = new Worker("gifsicle-worker.js");
+          worker.onerror = e => reject(new Error(e.message));
+          worker.onmessage = ({data}) => {
+            worker.terminate();
+            if (data.type === "error") resolve("error");
+            else if (data.gif.byteLength === 100 && new Uint8Array(data.gif).every(b => b === 7))
+              resolve("original");
+            else resolve("optimized");
+          };
+          worker.postMessage({type: "optimize", gif: new Uint8Array(100).fill(7).buffer, args: []});
+        })"""
+    )
+    assert result == expected
+
+
 @pytest.mark.slow
 class TestGifGeneration:
     """Full pipeline tests. These load Pyodide + Pillow (~10-15s), render
@@ -268,6 +322,27 @@ class TestGifGeneration:
         expect(meta).to_contain_text("KB")
         expect(meta).to_contain_text("frames")
         expect(meta).to_contain_text("gifsicle")
+
+    @pytest.mark.parametrize(
+        "asset", ["lib/gifsicle/gifsicle.wasm", "lib/gifsicle/gifsicle.js"]
+    )
+    def test_optimizer_unavailable_keeps_download(self, page: Page, asset):
+        page.context.route(
+            f"**/{asset}",
+            lambda route: route.fulfill(status=503),
+            times=1,
+        )
+        generate = page.locator("#compose-generate")
+        generate.click()
+        _wait_for_render(page)
+        expect(page.locator("#result-meta")).to_contain_text("original GIF")
+        expect(page.locator("#download-btn")).to_have_attribute(
+            "href", page.locator("#result-img").get_attribute("src")
+        )
+
+        generate.click()
+        _wait_for_render(page)
+        expect(page.locator("#result-meta")).to_contain_text("gifsicle savings")
 
     def test_compose_generates_gif(self, page: Page):
         page.locator("[data-tab='compose']").click()
