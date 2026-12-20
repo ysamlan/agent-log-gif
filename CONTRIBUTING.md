@@ -71,6 +71,13 @@ web/                 # Static web UI (GitHub Pages)
     └── gifsicle.wasm  # Compiled binary (~233 KB)
 ```
 
+### GIF encoding
+
+Pass the compressed `FrameStore` directly to `save_gif`. The encoder reads frame
+delays up front and decompresses images as Pillow requests them. A loop offset
+rotates the delays and the order of reads together. Other iterables are buffered
+because they may only be readable once.
+
 ## Dependencies
 
 Python dependencies are in `pyproject.toml`. GIF optimization via gifsicle is included automatically via the [gifsicle-bin](https://github.com/ysamlan/gifsicle-bin) dependency.
