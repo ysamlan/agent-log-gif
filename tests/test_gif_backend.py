@@ -101,6 +101,63 @@ class TestSaveGif:
             assert img.is_animated
             assert img.n_frames == 2
 
+    @pytest.mark.parametrize("offset", [0, 37.5, 100])
+    def test_frame_store_decodes_on_demand(self, tmp_path, monkeypatch, offset):
+        store = FrameStore()
+        for color in ("red", "blue", "green", "yellow", "blue", "green"):
+            store.append(*make_frame(color))
+
+        decoded = 0
+        decompress = store._decompress
+        save = Image.Image.save
+
+        def record_decode(data, width, height):
+            nonlocal decoded
+            decoded += 1
+            return decompress(data, width, height)
+
+        def check_first_frame(image, *args, **kwargs):
+            # Only the palette frame should be decoded before Pillow starts saving.
+            assert decoded == 1
+            return save(image, *args, **kwargs)
+
+        monkeypatch.setattr(store, "_decompress", record_decode)
+        monkeypatch.setattr(Image.Image, "save", check_first_frame)
+        save_gif(store, tmp_path / "stream.gif", loop_offset=offset, gifsicle=False)
+        assert decoded == len(store)
+
+    @pytest.mark.parametrize("offset,start", [(0, 0), (37.5, 1), (75, 3), (100, 0)])
+    @pytest.mark.parametrize("loop", [False, True])
+    def test_frame_store_matches_ordered_iterable(self, tmp_path, offset, start, loop):
+        frames = [
+            make_frame("red", 10),
+            make_frame("blue", 100),
+            make_frame("blue", 200),
+            make_striped_frame((255, 0, 0), (0, 0, 255), duration_ms=300),
+        ]
+        store = FrameStore()
+        for frame in frames:
+            store.append(*frame)
+        options = dict(
+            gifsicle=False, loop=loop, palette_seeds=[(255, 0, 0), (0, 0, 255)]
+        )
+        expected = tmp_path / "expected.gif"
+        actual = tmp_path / "actual.gif"
+        save_gif(iter(frames[start:] + frames[:start]), expected, **options)
+        save_gif(store, actual, loop_offset=offset, **options)
+        assert actual.read_bytes() == expected.read_bytes()
+
+    def test_empty_and_single_frame_store(self, tmp_path):
+        store = FrameStore()
+        output = tmp_path / "single.gif"
+        with pytest.raises(ValueError, match="empty"):
+            save_gif(store, output, gifsicle=False)
+        store.append(*make_frame("red", 70))
+        save_gif(store, output, loop_offset=50, gifsicle=False)
+        with Image.open(output) as gif:
+            assert gif.n_frames == 1
+            assert gif.info["duration"] == 70
+
 
 class TestGlobalPalette:
     def test_global_palette_shared_across_frames(self):
