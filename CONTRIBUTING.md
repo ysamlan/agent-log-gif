@@ -71,6 +71,13 @@ web/                 # Static web UI (GitHub Pages)
     └── gifsicle.wasm  # Compiled binary (~233 KB)
 ```
 
+### GIF encoding
+
+Pass the compressed `FrameStore` directly to `save_gif`. The encoder reads frame
+delays up front and decompresses images as Pillow requests them. A loop offset
+rotates the delays and the order of reads together. Other iterables are buffered
+because they may only be readable once.
+
 ## Dependencies
 
 Python dependencies are in `pyproject.toml`. GIF optimization via gifsicle is included automatically via the [gifsicle-bin](https://github.com/ysamlan/gifsicle-bin) dependency.
@@ -95,6 +102,15 @@ The `agent_log_gif.zip` bundle is built from `src/agent_log_gif/` excluding CLI-
 2. **worker.js** (Apache 2.0) — runs as a module worker, imports Pyodide and loads Pillow from the Pyodide distribution, unpacks the source bundle, runs the pipeline, then delegates GIF optimization to the gifsicle sub-worker via `postMessage`. The browser's Pillow version is independent of `uv.lock`. Run `just test-web-full` when updating the CDN version.
 3. **pipeline.py** — reimplements `_session_to_media()` for Pyodide (stubs click, uses `parallel=1`, smaller defaults: 72x16 terminal, 10 max turns)
 4. **gifsicle-worker.js** (GPL boundary) — dedicated Web Worker that loads gifsicle.wasm in a separate execution context and optimizes the GIF (~37-50% additional size reduction). Communicates solely via serialized `ArrayBuffer` messages, mirroring the CLI's `subprocess.run()` separation.
+
+The worker shares one startup promise until Python, Pillow and the rendering
+pipeline are ready. A failed startup discards the worker. Submitting again starts
+fresh without reloading the page. Ordinary render errors keep the runtime warm.
+
+The rendering worker keeps the original GIF while gifsicle works on a copy.
+It uses smaller output only after a successful exit, a GIF header and trailer
+check, and a preview decode. If optimization fails, the original stays available
+for download and the next render retries with a new optimizer worker.
 
 ### Rebuilding the web bundle
 

@@ -651,11 +651,21 @@
         });
       });
 
+      function discardWorker() {
+        worker.onmessage = null;
+        worker.onerror = null;
+        worker.terminate();
+        worker = null;
+      }
+
       function getWorker() {
         if (!worker) {
           worker = new Worker("worker.js", { type: "module" });
           worker.onmessage = handleWorkerMessage;
-          worker.onerror = (e) => showError("Worker error: " + e.message);
+          worker.onerror = (e) => {
+            discardWorker();
+            showError("Worker error: " + e.message);
+          };
         }
         return worker;
       }
@@ -839,9 +849,12 @@
             currentBlobUrl = URL.createObjectURL(blob);
             resultImg.src = currentBlobUrl;
             downloadBtn.href = currentBlobUrl;
-            const savings = rawSize > optimizedSize
-              ? ` (${Math.round((1 - optimizedSize / rawSize) * 100)}% gifsicle savings)`
-              : "";
+            let savings = "";
+            if (e.data.optimizationFailed) {
+              savings = " · Optimization failed. Showing the original GIF.";
+            } else if (rawSize > optimizedSize) {
+              savings = ` (${Math.round((1 - optimizedSize / rawSize) * 100)}% gifsicle savings)`;
+            }
             resultMeta.textContent =
               `${formatSize(optimizedSize)}` +
             (frames ? ` \u00b7 ${frames} frames` : "") +
@@ -850,6 +863,7 @@
           }
 
           case "error":
+            if (e.data.restart) discardWorker();
             showError(message);
             break;
         }

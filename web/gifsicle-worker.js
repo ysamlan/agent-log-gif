@@ -25,6 +25,7 @@ async function init() {
   importScripts("lib/gifsicle/gifsicle.js");
 
   const resp = await fetch("lib/gifsicle/gifsicle.wasm");
+  if (!resp.ok) throw new Error(`Could not load gifsicle (HTTP ${resp.status}).`);
   wasmBinaryCache = await resp.arrayBuffer();
 
   scriptLoaded = true;
@@ -51,24 +52,25 @@ async function optimize(gifBuffer, args) {
   }
   mod.setValue(argv + fullArgs.length * 4, 0, "i32");
 
-  let returnCode;
   try {
-    returnCode = mod._run_gifsicle(fullArgs.length, argv);
-  } catch (e) {
-    returnCode = -1;
+    const code = mod._run_gifsicle(fullArgs.length, argv);
+    if (code !== 0) throw new Error(`gifsicle exited with code ${code}`);
+  } finally {
+    ptrs.forEach((p) => mod._free(p));
+    mod._free(argv);
   }
 
-  ptrs.forEach((p) => mod._free(p));
-  mod._free(argv);
+  const bytes = mod.FS.readFile("/output.gif");
+  if (bytes.byteLength >= gifBuffer.byteLength) return gifBuffer;
 
-  let outputBytes = null;
-  try {
-    outputBytes = mod.FS.readFile("/output.gif");
-  } catch (e) {
-    // output file may not exist if gifsicle failed
+  // Decoders may accept a truncated file, so check the GIF trailer too.
+  const header = String.fromCharCode(...bytes.subarray(0, 6));
+  if ((header !== "GIF89a" && header !== "GIF87a") || bytes.at(-1) !== 0x3b) {
+    throw new Error("Incomplete GIF output");
   }
-
-  return { outputBytes, returnCode };
+  const preview = await createImageBitmap(new Blob([bytes], { type: "image/gif" }));
+  preview.close();
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 }
 
 onmessage = async (e) => {
@@ -77,24 +79,10 @@ onmessage = async (e) => {
 
   try {
     const inputSize = gif.byteLength;
-    const { outputBytes } = await optimize(gif, args);
-
-    // Use optimized if smaller, otherwise return original
-    let resultBuf;
-    let outputSize;
-    if (outputBytes && outputBytes.byteLength < inputSize) {
-      resultBuf = outputBytes.buffer.slice(
-        outputBytes.byteOffset,
-        outputBytes.byteOffset + outputBytes.byteLength
-      );
-      outputSize = outputBytes.byteLength;
-    } else {
-      resultBuf = gif;
-      outputSize = inputSize;
-    }
+    const resultBuf = await optimize(gif, args);
 
     postMessage(
-      { type: "done", gif: resultBuf, inputSize, outputSize },
+      { type: "done", gif: resultBuf, inputSize, outputSize: resultBuf.byteLength },
       [resultBuf]
     );
   } catch (e) {

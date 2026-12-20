@@ -11,13 +11,13 @@
  *   Worker -> Main: {type: "status", message: string}
  *                   {type: "progress", current: number, total: number}
  *                   {type: "done", gif: ArrayBuffer, frames: number, rawSize: number, optimizedSize: number}
- *                   {type: "error", message: string}
+ *                   {type: "error", message: string, restart?: boolean}
  */
 
 // Pyodide CDN
 const PYODIDE_CDN = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 
-let pyodide = null;
+let startup = null;
 let gifsicleWorker = null;
 
 // ---------------------------------------------------------------------------
@@ -34,22 +34,30 @@ function progress(current, total) {
 // ---------------------------------------------------------------------------
 // Pyodide initialization
 // ---------------------------------------------------------------------------
+async function fetchAsset(path) {
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(`Could not load ${path} (HTTP ${response.status}).`);
+  }
+  return response;
+}
+
 async function initPyodide() {
   status("Loading Python runtime...");
   const { loadPyodide } = await import(PYODIDE_CDN + "pyodide.mjs");
-  pyodide = await loadPyodide({ indexURL: PYODIDE_CDN });
+  const pyodide = await loadPyodide({ indexURL: PYODIDE_CDN });
 
   status("Loading Pillow...");
   await pyodide.loadPackage("Pillow");
 
   status("Loading rendering pipeline...");
   // Fetch and unpack the agent_log_gif source bundle
-  const resp = await fetch("agent_log_gif.zip");
+  const resp = await fetchAsset("agent_log_gif.zip");
   const buf = await resp.arrayBuffer();
   pyodide.unpackArchive(buf, "zip", { extractDir: "/home/pyodide" });
 
   // Fetch and register the pipeline script
-  const pipelineResp = await fetch("pipeline.py");
+  const pipelineResp = await fetchAsset("pipeline.py");
   const pipelineCode = await pipelineResp.text();
 
   // Register JS callbacks that Python can call
@@ -58,18 +66,15 @@ async function initPyodide() {
 
   // Run the pipeline module to define render_gif()
   await pyodide.runPythonAsync(pipelineCode);
+  return pyodide;
 }
 
 // ---------------------------------------------------------------------------
 // gifsicle optimization via dedicated sub-worker (GPL boundary)
 // ---------------------------------------------------------------------------
-function initGifsicleWorker() {
-  if (gifsicleWorker) return;
-  gifsicleWorker = new Worker("gifsicle-worker.js");
-}
-
 function optimizeWithGifsicle(gifBuffer, args) {
   return new Promise((resolve, reject) => {
+    gifsicleWorker ??= new Worker("gifsicle-worker.js");
     gifsicleWorker.onmessage = (e) => {
       if (e.data.type === "done") {
         resolve(e.data);
@@ -77,7 +82,10 @@ function optimizeWithGifsicle(gifBuffer, args) {
         reject(new Error(e.data.message));
       }
     };
-    gifsicleWorker.onerror = (e) => reject(new Error(e.message));
+    gifsicleWorker.onerror = (e) => {
+      e.preventDefault();
+      reject(new Error(e.message));
+    };
     gifsicleWorker.postMessage(
       { type: "optimize", gif: gifBuffer, args },
       [gifBuffer]
@@ -103,43 +111,39 @@ async function optimizeAndPost(rawGif, frameCount, minimalEvents) {
   const rawSize = rawGif.byteLength;
 
   status("Optimizing with gifsicle...");
-  const args = gifsicleArgs(rawSize);
-  const rawBuf = rawGif.buffer.slice(
-    rawGif.byteOffset,
-    rawGif.byteOffset + rawGif.byteLength
-  );
-  const optimized = await optimizeWithGifsicle(rawBuf, args);
+  // Transfer a copy so even a worker that fails to load leaves us the GIF.
+  let gif;
+  let optimizationFailed = false;
+  try {
+    const result = await optimizeWithGifsicle(rawGif.slice().buffer, gifsicleArgs(rawSize));
+    gif = result.gif;
+  } catch (error) {
+    console.warn("GIF optimization failed", error);
+    gifsicleWorker?.terminate();
+    gifsicleWorker = null;
+    optimizationFailed = true;
+    gif = rawGif.slice().buffer;
+  }
 
   postMessage(
     {
       type: "done",
-      gif: optimized.gif,
+      gif,
       rawSize,
-      optimizedSize: optimized.outputSize,
+      optimizedSize: gif.byteLength,
+      optimizationFailed,
       frames: frameCount,
       minimalEvents: minimalEvents || null,
     },
-    [optimized.gif]
+    [gif]
   );
-}
-
-// ---------------------------------------------------------------------------
-// Ensure Pyodide + gifsicle are initialized
-// ---------------------------------------------------------------------------
-async function ensureInit() {
-  if (!pyodide) {
-    initGifsicleWorker();
-    await initPyodide();
-  }
 }
 
 // ---------------------------------------------------------------------------
 // Main render handler
 // ---------------------------------------------------------------------------
-async function handleRender(jsonl, options) {
+async function handleRender(pyodide, jsonl, options) {
   try {
-    await ensureInit();
-
     pyodide.globals.set("jsonl_content", jsonl);
     pyodide.globals.set("render_options", pyodide.toPy(options));
 
@@ -159,10 +163,8 @@ async function handleRender(jsonl, options) {
 // ---------------------------------------------------------------------------
 // Share render handler — renders from pre-extracted events
 // ---------------------------------------------------------------------------
-async function handleRenderShare(events, options) {
+async function handleRenderShare(pyodide, events, options) {
   try {
-    await ensureInit();
-
     pyodide.globals.set("share_events", pyodide.toPy(events));
     pyodide.globals.set("render_options", pyodide.toPy(options));
 
@@ -184,9 +186,19 @@ async function handleRenderShare(events, options) {
 // ---------------------------------------------------------------------------
 onmessage = async (e) => {
   const { type, jsonl, events, options } = e.data;
+  if (type !== "render" && type !== "render_share") return;
+  let pyodide;
+  try {
+    startup ??= initPyodide();
+    pyodide = await startup;
+  } catch (error) {
+    // Start the next attempt in a fresh worker, including the module cache.
+    postMessage({ type: "error", message: error.message || String(error), restart: true });
+    return;
+  }
   if (type === "render") {
-    await handleRender(jsonl, options || {});
-  } else if (type === "render_share") {
-    await handleRenderShare(events, options || {});
+    await handleRender(pyodide, jsonl, options || {});
+  } else {
+    await handleRenderShare(pyodide, events, options || {});
   }
 };
