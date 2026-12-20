@@ -6,6 +6,7 @@
 git clone https://github.com/ysamlan/agent-log-gif.git
 cd agent-log-gif
 uv sync
+uv run playwright install chromium  # for browser tests
 ```
 
 ## Running
@@ -91,7 +92,7 @@ The `agent_log_gif.zip` bundle is built from `src/agent_log_gif/` excluding CLI-
 ### How it works
 
 1. **index.html** — tabbed UI (file upload or compose dialog), sends JSONL to the pipeline Web Worker
-2. **worker.js** (Apache 2.0) — loads Pyodide + Pillow, unpacks the source bundle, runs the pipeline, then delegates GIF optimization to the gifsicle sub-worker via `postMessage`
+2. **worker.js** (Apache 2.0) — runs as a module worker, imports Pyodide and loads Pillow from the Pyodide distribution, unpacks the source bundle, runs the pipeline, then delegates GIF optimization to the gifsicle sub-worker via `postMessage`. The browser's Pillow version is independent of `uv.lock`. Run `just test-web-full` when updating the CDN version.
 3. **pipeline.py** — reimplements `_session_to_media()` for Pyodide (stubs click, uses `parallel=1`, smaller defaults: 72x16 terminal, 10 max turns)
 4. **gifsicle-worker.js** (GPL boundary) — dedicated Web Worker that loads gifsicle.wasm in a separate execution context and optimizes the GIF (~37-50% additional size reduction). Communicates solely via serialized `ArrayBuffer` messages, mirroring the CLI's `subprocess.run()` separation.
 

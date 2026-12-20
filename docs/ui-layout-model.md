@@ -65,9 +65,9 @@ UI concepts on top of these zones.
 ```python
 @dataclass
 class LayoutFrame:
-    transcript: list[StyledLine]   # committed scrollback
-    transient:  list[StyledLine]   # temporary (never committed)
-    composer:   list[StyledLine]   # pinned bottom area
+    transcript: list[StyledLine]  # committed scrollback
+    transient: list[StyledLine]  # temporary (never committed)
+    composer: list[StyledLine]  # pinned bottom area
 ```
 
 `compose_lines()` flattens them:

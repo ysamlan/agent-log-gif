@@ -23,7 +23,7 @@ Supports Claude Code and Codex sessions out of the box.
 
 [Try it in the browser](https://ysamlan.github.io/agent-log-gif/) with the magic of WASM.
 
-Run the CLI:
+Run the CLI with Python 3.11 or newer:
 
 ```bash
 uvx agent-log-gif
